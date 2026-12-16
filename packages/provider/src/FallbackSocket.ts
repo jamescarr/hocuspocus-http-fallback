@@ -271,10 +271,25 @@ export function createFallbackSocket(
 				}
 			};
 			const onError = (event: unknown) => {
-				// Before it opened, a `close` follows with the reason.
 				if (opened) {
 					this.dispatch("error", event);
+					return;
 				}
+				if (this.closedByCaller) {
+					return;
+				}
+
+				// A connection that failed is reported with `error` and then `close`.
+				// Node.js 22 stops after `error` and leaves the socket connecting, so
+				// the error is final here.
+				const { message } = event as Partial<Error>;
+				detach();
+				try {
+					inner.close();
+				} catch {
+					// Nothing to release.
+				}
+				failed(message || "Connection failed");
 			};
 			const onClose = (event: unknown) => {
 				// A close event of a WebSocket, or the one of `SseSocket`.
