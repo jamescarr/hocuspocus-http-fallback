@@ -1,0 +1,45 @@
+{
+	"name": "hocuspocus-http-fallback",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@11.20.0+sha512.9a6f330a95b66446ea088faf1521405a8a01f07fde7124cc9958dfed52d4bb436737e65b08f85f37b46fcba375092558ac51262b816844b22f63406ed166bfee",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"build": "rm -rf packages/*/dist && rolldown -c",
+		"test": "ava",
+		"lint": "biome lint && tsc --noEmit"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.4.5",
+		"@hocuspocus/provider": "^4.10.0",
+		"@hocuspocus/server": "^4.10.0",
+		"@types/node": "^22",
+		"ava": "^7.0.0",
+		"lib0": "^0.2.119",
+		"rolldown": "1.0.0-rc.6",
+		"rolldown-plugin-dts": "^0.22.3",
+		"typescript": "5.8.2",
+		"y-protocols": "^1.0.6",
+		"yjs": "^13.6.29"
+	},
+	"ava": {
+		"files": [
+			"tests/**/*.ts",
+			"!tests/utils/**"
+		],
+		"extensions": {
+			"ts": "module"
+		},
+		"require": [
+			"./tests/utils/_force-exit.ts"
+		],
+		"nodeArguments": [
+			"--no-warnings",
+			"--experimental-strip-types"
+		],
+		"timeout": "30s",
+		"workerThreads": false
+	}
+}
