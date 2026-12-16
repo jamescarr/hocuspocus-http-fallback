@@ -225,6 +225,47 @@ test("close() while connecting stops the fallback, even when the WebSocket repor
 	t.is(HangingWebSocket.constructed, 2);
 });
 
+test("close() while the upgrade is pending reports exactly one close, on every Node.js", async (t) => {
+	// Closing a connecting WebSocket ends in `error` and `close` (1006), but
+	// not on Node.js 22, which stops after `error`. The provider only goes on
+	// when `close` arrives.
+	let upgrades = 0;
+	let sessionRequests = 0;
+	const hocuspocus = await setup(t, {
+		async onUpgrade({ request }) {
+			if (request.headers.upgrade === "websocket") {
+				upgrades += 1;
+				// Never answered.
+				await new Promise(() => {});
+			}
+		},
+		extensions: [
+			{
+				priority: 1000,
+				async onRequest({ request }) {
+					if (request.url?.includes("hp_sid=")) {
+						sessionRequests += 1;
+					}
+				},
+			},
+		],
+	});
+	const Socket = createFallbackSocket({ connectTimeout: 5000 });
+	const socket = new Socket(hocuspocus.server!.webSocketURL);
+	const closes: Array<{ code?: number }> = [];
+	socket.addEventListener("close", (event) => closes.push(event));
+	await retryableAssertion(t, (tt) => tt.is(upgrades, 1));
+
+	socket.close();
+
+	await retryableAssertion(t, (tt) => tt.is(closes.length, 1));
+	await sleep(300);
+	t.is(closes.length, 1);
+	t.is(closes[0].code, 1006);
+	t.is(socket.readyState, 3);
+	t.is(sessionRequests, 0);
+});
+
 test("invalid options are refused", (t) => {
 	const transportsMessage =
 		"transports must list at least one of: websocket, sse";
