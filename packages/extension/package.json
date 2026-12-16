@@ -1,0 +1,38 @@
+{
+	"name": "@jamescarr/hocuspocus-extension-http-fallback",
+	"version": "0.1.0",
+	"description": "Experimental SSE fallback for Hocuspocus servers when WebSockets are blocked.",
+	"license": "MIT",
+	"type": "module",
+	"main": "dist/index.cjs",
+	"module": "dist/index.esm.js",
+	"types": "dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.esm.js",
+			"require": "./dist/index.cjs"
+		}
+	},
+	"files": [
+		"src",
+		"dist"
+	],
+	"dependencies": {
+		"lib0": "^0.2.119"
+	},
+	"peerDependencies": {
+		"@hocuspocus/server": "^4.10.0"
+	},
+	"engines": {
+		"node": ">=22"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/jamescarr/hocuspocus-http-fallback.git",
+		"directory": "packages/extension"
+	}
+}
