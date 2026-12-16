@@ -29,6 +29,9 @@ const setup = (
 class HangingWebSocket extends EventTarget {
 	static constructed = 0;
 
+	/** How long `close()` takes to report the close, like a closing handshake. */
+	static closeDelay = 0;
+
 	binaryType = "blob";
 
 	readyState = 0;
@@ -42,14 +45,17 @@ class HangingWebSocket extends EventTarget {
 
 	close() {
 		this.readyState = 3;
-		this.dispatchEvent(
-			Object.assign(new Event("close"), { code: 1005, reason: "" }),
-		);
+		setTimeout(() => {
+			this.dispatchEvent(
+				Object.assign(new Event("close"), { code: 1005, reason: "" }),
+			);
+		}, HangingWebSocket.closeDelay);
 	}
 }
 
-const hanging = () => {
+const hanging = (closeDelay = 0) => {
 	HangingWebSocket.constructed = 0;
+	HangingWebSocket.closeDelay = closeDelay;
 	return HangingWebSocket as unknown as new (
 		url: string,
 	) => WebSocket;
@@ -176,7 +182,7 @@ test("when every transport fails the socket reports error, then close with 1006"
 	t.is(socket.readyState, 3);
 });
 
-test("close() while connecting stops the fallback", async (t) => {
+test("close() while connecting stops the fallback, even when the WebSocket reports its close late", async (t) => {
 	let sessionRequests = 0;
 	const hocuspocus = await setup(t, {
 		extensions: [
@@ -190,8 +196,10 @@ test("close() while connecting stops the fallback", async (t) => {
 			},
 		],
 	});
+	// The close event comes after the time the WebSocket would have been given
+	// up at.
 	const Socket = createFallbackSocket({
-		WebSocket: hanging(),
+		WebSocket: hanging(400),
 		connectTimeout: 200,
 	});
 	const socket = new Socket(hocuspocus.server!.webSocketURL);
@@ -199,13 +207,17 @@ test("close() while connecting stops the fallback", async (t) => {
 	socket.addEventListener("close", (event) => closes.push(event));
 
 	socket.close();
-	// Past the time the WebSocket would have been given up.
 	await sleep(600);
 
 	t.is(sessionRequests, 0);
 	t.is(closes.length, 1);
 	t.is(socket.readyState, 3);
 	t.is(HangingWebSocket.constructed, 1);
+
+	// The WebSocket was not marked as failed: the next socket tries it again.
+	const next = new Socket(hocuspocus.server!.webSocketURL);
+	next.close();
+	t.is(HangingWebSocket.constructed, 2);
 });
 
 test("invalid options are refused", (t) => {

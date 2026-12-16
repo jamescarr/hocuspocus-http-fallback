@@ -144,6 +144,9 @@ export function createFallbackSocket(
 
 		private inner: InnerSocket | undefined;
 
+		/** Gives up on the WebSocket that is being tried, when it does not open. */
+		private timer: ReturnType<typeof setTimeout> | undefined;
+
 		private closedByCaller = false;
 
 		private closeDispatched = false;
@@ -178,9 +181,11 @@ export function createFallbackSocket(
 				return;
 			}
 
-			// The `close` event of the inner socket follows and is forwarded as it
-			// is; no other transport is tried.
+			// The `close` event of the inner socket follows, possibly late, and is
+			// forwarded as it is. No other transport is tried, and the one that was
+			// being tried is not marked as failed.
 			this.closedByCaller = true;
+			clearTimeout(this.timer);
 			this.inner?.close(code, reason);
 		}
 
@@ -235,11 +240,10 @@ export function createFallbackSocket(
 			}
 			this.inner = inner;
 
-			let timer: ReturnType<typeof setTimeout> | undefined;
 			let opened = false;
 
 			const detach = () => {
-				clearTimeout(timer);
+				clearTimeout(this.timer);
 				inner.removeEventListener("open", onOpen);
 				inner.removeEventListener("message", onMessage);
 				inner.removeEventListener("error", onError);
@@ -255,7 +259,7 @@ export function createFallbackSocket(
 			};
 
 			const onOpen = (event: unknown) => {
-				clearTimeout(timer);
+				clearTimeout(this.timer);
 				opened = true;
 				failedUntil.delete(transport);
 				this.readyState = OPEN;
@@ -293,7 +297,7 @@ export function createFallbackSocket(
 			// transport. The SSE transport enforces its own deadline, and the last
 			// candidate has nothing to make room for.
 			if (transport === "websocket" && this.pending.length > 0) {
-				timer = setTimeout(() => {
+				this.timer = setTimeout(() => {
 					detach();
 					try {
 						inner.close();
