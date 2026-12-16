@@ -60,6 +60,24 @@ const watchPosts = () => {
 	return Object.assign(behaviour, { posts, extension });
 };
 
+/**
+ * Wait until the handshake is over: the provider may still be sending its
+ * reply to the server's sync step after it is synced. Messages that reach
+ * the server in order have all been posted before the last one.
+ */
+const settle = async (
+	t: ExecutionContext,
+	provider: ReturnType<typeof sseProvider>,
+	received: string[],
+	probe: ReturnType<typeof watchPosts>,
+) => {
+	await retryableAssertion(t, (tt) => tt.true(provider.isSynced));
+	provider.sendStateless("settled");
+	await retryableAssertion(t, (tt) => tt.true(received.includes("settled")));
+	received.length = 0;
+	probe.posts.length = 0;
+};
+
 test("sse: syncs changes in both directions", async (t) => {
 	const hocuspocus = await setup(t);
 	const viaSse = sseProvider(t, hocuspocus);
@@ -122,10 +140,9 @@ test("sse: messages arrive in order, batched while a POST is in flight", async (
 		},
 	});
 	const provider = sseProvider(t, hocuspocus, { awareness: null });
-	await retryableAssertion(t, (tt) => tt.true(provider.isSynced));
+	await settle(t, provider, received, probe);
 
 	// The first POST takes a while; the messages sent meanwhile share the next.
-	probe.posts.length = 0;
 	probe.delay = 150;
 	const expected = Array.from({ length: 100 }, (_, index) => String(index));
 	for (const payload of expected.slice(0, 50)) {
@@ -156,10 +173,9 @@ test("sse: messages are split over POSTs of at most maxPayload, a message over i
 		awareness: null,
 		onClose: ({ event }: onCloseParameters) => closes.push(event.code),
 	});
-	await retryableAssertion(t, (tt) => tt.true(provider.isSynced));
+	await settle(t, provider, received, probe);
 
 	// A message is about 430 bytes encoded: two fit into a body.
-	probe.posts.length = 0;
 	const messages = ["a", "b", "c", "d", "e", "f"].map((letter) =>
 		letter.repeat(300),
 	);

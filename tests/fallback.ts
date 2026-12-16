@@ -97,8 +97,10 @@ test("blocked WebSockets: connects over sse", async (t) => {
 			}
 		},
 	});
+	// Some Node.js versions report a socket destroyed in the middle of the
+	// handshake late or not at all; `connectTimeout` is the safety net.
 	const provider = newHocuspocusProvider(t, hocuspocus, {}, {
-		WebSocketPolyfill: createFallbackSocket(),
+		WebSocketPolyfill: createFallbackSocket({ connectTimeout: 1000 }),
 		...reconnectQuickly,
 	});
 
