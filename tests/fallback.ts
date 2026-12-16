@@ -97,10 +97,11 @@ test("blocked WebSockets: connects over sse", async (t) => {
 			}
 		},
 	});
-	// Some Node.js versions report a socket destroyed in the middle of the
-	// handshake late or not at all; `connectTimeout` is the safety net.
+	// A socket destroyed in the middle of the handshake is reported as an
+	// error at once, so SSE starts long before `connectTimeout`.
+	const started = Date.now();
 	const provider = newHocuspocusProvider(t, hocuspocus, {}, {
-		WebSocketPolyfill: createFallbackSocket({ connectTimeout: 1000 }),
+		WebSocketPolyfill: createFallbackSocket({ connectTimeout: 5000 }),
 		...reconnectQuickly,
 	});
 
@@ -111,6 +112,7 @@ test("blocked WebSockets: connects over sse", async (t) => {
 	});
 
 	t.is(transportOf(provider), "sse");
+	t.true(Date.now() - started < 3000);
 	// The WebSocket was tried first, then the open request of the session.
 	t.deepEqual(upgrades, ["websocket", undefined]);
 });
