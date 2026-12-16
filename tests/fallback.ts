@@ -32,6 +32,9 @@ class HangingWebSocket extends EventTarget {
 	/** How long `close()` takes to report the close, like a closing handshake. */
 	static closeDelay = 0;
 
+	/** Closing reports `error` and never `close`, as Node.js 22 does. */
+	static errorOnly = false;
+
 	binaryType = "blob";
 
 	readyState = 0;
@@ -45,6 +48,10 @@ class HangingWebSocket extends EventTarget {
 
 	close() {
 		this.readyState = 3;
+		if (HangingWebSocket.errorOnly) {
+			this.dispatchEvent(new Event("error"));
+			return;
+		}
 		setTimeout(() => {
 			this.dispatchEvent(
 				Object.assign(new Event("close"), { code: 1005, reason: "" }),
@@ -53,9 +60,10 @@ class HangingWebSocket extends EventTarget {
 	}
 }
 
-const hanging = (closeDelay = 0) => {
+const hanging = (closeDelay = 0, errorOnly = false) => {
 	HangingWebSocket.constructed = 0;
 	HangingWebSocket.closeDelay = closeDelay;
+	HangingWebSocket.errorOnly = errorOnly;
 	return HangingWebSocket as unknown as new (
 		url: string,
 	) => WebSocket;
@@ -223,6 +231,66 @@ test("close() while connecting stops the fallback, even when the WebSocket repor
 	const next = new Socket(hocuspocus.server!.webSocketURL);
 	next.close();
 	t.is(HangingWebSocket.constructed, 2);
+});
+
+test("close() while connecting reports a close when the WebSocket only reports an error", async (t) => {
+	const hocuspocus = await setup(t);
+	const Socket = createFallbackSocket({
+		WebSocket: hanging(0, true),
+		connectTimeout: 200,
+	});
+	const socket = new Socket(hocuspocus.server!.webSocketURL);
+	const closes: Array<{ code?: number }> = [];
+	socket.addEventListener("close", (event) => closes.push(event));
+
+	socket.close();
+	await sleep(400);
+
+	t.is(closes.length, 1);
+	t.is(closes[0].code, 1006);
+	t.is(socket.readyState, 3);
+	t.is(HangingWebSocket.constructed, 1);
+});
+
+test("close() while the upgrade is pending reports exactly one close, on every Node.js", async (t) => {
+	// Closing a connecting WebSocket ends in `error` and `close` (1006), but
+	// not on Node.js 22, which stops after `error`. The provider only goes on
+	// when `close` arrives.
+	let upgrades = 0;
+	let sessionRequests = 0;
+	const hocuspocus = await setup(t, {
+		async onUpgrade({ request }) {
+			if (request.headers.upgrade === "websocket") {
+				upgrades += 1;
+				// Never answered.
+				await new Promise(() => {});
+			}
+		},
+		extensions: [
+			{
+				priority: 1000,
+				async onRequest({ request }) {
+					if (request.url?.includes("hp_sid=")) {
+						sessionRequests += 1;
+					}
+				},
+			},
+		],
+	});
+	const Socket = createFallbackSocket({ connectTimeout: 5000 });
+	const socket = new Socket(hocuspocus.server!.webSocketURL);
+	const closes: Array<{ code?: number }> = [];
+	socket.addEventListener("close", (event) => closes.push(event));
+	await retryableAssertion(t, (tt) => tt.is(upgrades, 1));
+
+	socket.close();
+
+	await retryableAssertion(t, (tt) => tt.is(closes.length, 1));
+	await sleep(300);
+	t.is(closes.length, 1);
+	t.is(closes[0].code, 1006);
+	t.is(socket.readyState, 3);
+	t.is(sessionRequests, 0);
 });
 
 test("invalid options are refused", (t) => {

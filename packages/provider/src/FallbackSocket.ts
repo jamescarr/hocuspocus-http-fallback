@@ -275,14 +275,25 @@ export function createFallbackSocket(
 					this.dispatch("error", event);
 					return;
 				}
+				const { message } = event as Partial<Error>;
+
 				if (this.closedByCaller) {
+					// Closing a socket that is still connecting is reported with `error`
+					// and then `close` (1006). Node.js 22 stops after `error`, and the
+					// provider only goes on once the `close` has arrived.
+					detach();
+					this.readyState = CLOSED;
+					this.dispatch("close", {
+						type: "close",
+						code: 1006,
+						reason: message || "",
+					});
 					return;
 				}
 
 				// A connection that failed is reported with `error` and then `close`.
 				// Node.js 22 stops after `error` and leaves the socket connecting, so
 				// the error is final here.
-				const { message } = event as Partial<Error>;
 				detach();
 				try {
 					inner.close();
