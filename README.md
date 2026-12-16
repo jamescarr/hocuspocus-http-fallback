@@ -152,6 +152,8 @@ The URL is the WebSocket URL with `http`/`https` for `ws`/`wss`. A request belon
 - Hooks that receive the request (`onConnect`, `onAuthenticate`) see the URL and headers of the opening `GET`, without `hp_sid`.
 - `onRequest` hooks registered after the extension, including the `onRequest` option of the server, do not see fallback requests.
 - Event streams need a proxy that does not buffer responses. The server sends `X-Accel-Buffering: no` for nginx; other proxies need the equivalent setting.
+- Every session holds one connection for its event stream. Browsers allow six connections per origin on HTTP/1.1, so the seventh tab of a user waits; terminate HTTP/2 at the edge.
+- `maxSessions` is one limit for all clients, and an unauthenticated session holds its slot until Hocuspocus' `authenticationTimeout`. Limit per client at the proxy, or in an `onUpgrade` hook, which runs for every opening `GET` before the limits and the origin check of the extension.
 - A POST has to arrive within the HTTP server's request timeout (Node.js: `requestTimeout`, 5 minutes by default).
 - On shutdown (`Server.destroy()`, through the `onDestroy` hook) the extension closes every session with 1001, refuses new ones with 503, and waits up to 5 seconds for the close events to be written.
 
@@ -160,6 +162,8 @@ The URL is the WebSocket URL with `http`/`https` for `ws`/`wss`. A request belon
 - No long-polling: a proxy that buffers event streams is not handled.
 - A WebSocket that opens counts as working, even if a proxy keeps it silent afterwards. It is not marked as failed when it drops, so the next reconnect tries it again.
 - A failed WebSocket is skipped for 5 minutes. An SSE session never moves back to WebSocket while it lives; only a reconnect after those 5 minutes tries WebSocket again.
+- Any failure to open marks the transport as failed for 5 minutes, also an answer of 503 from a server that is restarting.
+- A client that reads slowly is cut off when it takes nothing for 30 seconds; until then its messages queue in server memory.
 - Messages are base64 encoded, a third larger than over WebSocket.
 
 ## Development

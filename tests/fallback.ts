@@ -117,6 +117,7 @@ test("blocked WebSockets: connects over sse", async (t) => {
 
 test("a WebSocket that never opens falls back to sse after connectTimeout", async (t) => {
 	const hocuspocus = await setup(t);
+	const started = Date.now();
 	const provider = newHocuspocusProvider(t, hocuspocus, {}, {
 		WebSocketPolyfill: createFallbackSocket({
 			WebSocket: hanging(),
@@ -124,10 +125,10 @@ test("a WebSocket that never opens falls back to sse after connectTimeout", asyn
 		}),
 	});
 
-	const started = Date.now();
 	await retryableAssertion(t, (tt) => tt.true(provider.isSynced));
 
-	t.true(Date.now() - started >= 200);
+	// Timers may fire a millisecond early.
+	t.true(Date.now() - started >= 190);
 	t.is(transportOf(provider), "sse");
 	t.is(HangingWebSocket.constructed, 1);
 });
